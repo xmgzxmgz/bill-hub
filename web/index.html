@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bill-hub · 订单×账单 对账分析平台</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="logo">⎘</span> bill-hub</div>
+    <div class="brand-sub">本地订单 × 账单 对账分析</div>
+    <nav>
+      <a class="nav active" data-page="overview"><i>📊</i>总览</a>
+      <a class="nav" data-page="analytics"><i>📈</i>消费分析</a>
+      <a class="nav" data-page="orders"><i>📦</i>订单库</a>
+      <a class="nav" data-page="bills"><i>💳</i>账单库</a>
+      <a class="nav" data-page="matches"><i>🔗</i>匹配结果</a>
+      <a class="nav" data-page="discrepancies"><i>⚠️</i>差异清单</a>
+      <a class="nav" data-page="collect"><i>🛰</i>采集中心</a>
+      <a class="nav" data-page="import"><i>📥</i>导入数据</a>
+    </nav>
+    <div class="side-foot">🔒 数据仅存本机 SQLite，不上传</div>
+  </aside>
+
+  <main class="main">
+    <!-- 总览 -->
+    <section id="page-overview" class="page active">
+      <div class="page-head"><h1>总览</h1><button class="ghost" onclick="refreshAll()">↻ 刷新</button></div>
+      <div class="cards" id="ov-cards"></div>
+      <div class="row">
+        <div class="panel half"><h3>各平台有效消费</h3><div id="ov-chart-platform" class="chart h240"></div></div>
+        <div class="panel half"><h3>匹配覆盖</h3><div id="ov-chart-match" class="chart h240"></div></div>
+      </div>
+      <div class="panel"><h3>月度消费趋势</h3><div id="ov-chart-trend" class="chart h260"></div></div>
+    </section>
+
+    <!-- 消费分析 -->
+    <section id="page-analytics" class="page">
+      <div class="page-head"><h1>消费分析</h1></div>
+      <div class="panel summary-banner" id="an-summary"></div>
+      <div class="row">
+        <div class="panel half"><h3>月度趋势（消费 vs 退款）</h3><div id="an-trend" class="chart h280"></div></div>
+        <div class="panel half"><h3>品类分布</h3><div id="an-cats" class="chart h280"></div></div>
+      </div>
+      <div class="row">
+        <div class="panel half"><h3>品类明细</h3><table class="tbl" id="an-cat-table"><thead><tr><th>品类</th><th>单数</th><th>金额</th><th>占比</th></tr></thead><tbody></tbody></table></div>
+        <div class="panel half"><h3>店铺 TOP 10</h3><table class="tbl" id="an-shop-table"><thead><tr><th>店铺</th><th>单数</th><th>金额</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="panel" id="an-biggest"></div>
+    </section>
+
+    <!-- 订单 -->
+    <section id="page-orders" class="page">
+      <div class="page-head"><h1>订单库</h1><span class="stat" id="orders-stat"></span></div>
+      <div class="toolbar">
+        <select id="order-platform"><option value="">全部平台</option></select>
+        <select id="order-status-class">
+          <option value="done">✅ 成交订单</option>
+          <option value="refunded">↩️ 退款订单</option>
+          <option value="cancelled">🚫 取消</option>
+          <option value="pending">⏳ 进行中</option>
+          <option value="">全部</option>
+        </select>
+        <select id="order-category"></select>
+        <input id="order-keyword" placeholder="搜商品 / 店铺 / 订单号">
+        <input type="month" id="order-month" title="按月筛选">
+        <button class="ghost" onclick="loadOrders()">查询</button>
+      </div>
+      <table class="tbl" id="orders-table"><thead><tr>
+        <th>平台</th><th>时间</th><th>商品</th><th>店铺</th><th>品类</th><th class="r">实付</th><th class="r">退款</th><th>状态</th>
+      </tr></thead><tbody></tbody></table>
+    </section>
+
+    <!-- 账单 -->
+    <section id="page-bills" class="page">
+      <div class="page-head"><h1>账单库</h1><span class="stat" id="bills-stat"></span></div>
+      <div class="toolbar">
+        <select id="bill-source">
+          <option value="">全部来源</option>
+          <option value="wechat">微信</option><option value="alipay">支付宝</option>
+          <option value="bank">银行卡</option><option value="unionpay">云闪付</option>
+          <option value="dcep">数字人民币</option>
+        </select>
+        <select id="bill-direction">
+          <option value="">全部</option><option value="expense">支出</option><option value="income">收入</option>
+        </select>
+        <input id="bill-keyword" placeholder="搜商户 / 摘要 / 单号">
+        <button class="ghost" onclick="loadBills()">查询</button>
+      </div>
+      <table class="tbl" id="bills-table"><thead><tr>
+        <th>来源</th><th>时间</th><th>方向</th><th class="r">金额</th><th>对方/商户</th><th>摘要</th><th>交易单号</th>
+      </tr></thead><tbody></tbody></table>
+    </section>
+
+    <!-- 匹配 -->
+    <section id="page-matches" class="page">
+      <div class="page-head"><h1>匹配结果</h1>
+        <button class="primary" onclick="runMatch()">▶ 重新跑匹配</button></div>
+      <div class="run-result" id="match-run-result"></div>
+      <div class="toolbar">
+        <select id="match-level">
+          <option value="">全部</option><option value="L1">L1 精确</option>
+          <option value="L2">L2 时间窗</option><option value="L3">待复核</option>
+          <option value="refund">退款</option>
+        </select>
+      </div>
+      <table class="tbl" id="matches-table"><thead><tr>
+        <th>级别</th><th>置信度</th><th>平台</th><th>订单号</th><th>商品</th><th class="r">订单金额</th><th>来源</th><th>账单时间</th><th class="r">账单金额</th><th>说明</th><th>操作</th>
+      </tr></thead><tbody></tbody></table>
+    </section>
+
+    <!-- 差异 -->
+    <section id="page-discrepancies" class="page">
+      <div class="page-head"><h1>差异清单</h1></div>
+      <div class="panel"><h3>订单有、账单没找到</h3>
+        <table class="tbl" id="unmatched-orders-table"><thead><tr>
+          <th>平台</th><th>订单号</th><th>商品</th><th class="r">实付</th><th class="r">退款</th><th>时间</th>
+        </tr></thead><tbody></tbody></table></div>
+      <div class="panel"><h3>账单有、订单没找到（可疑扣款重点看这里）</h3>
+        <table class="tbl" id="unmatched-bills-table"><thead><tr>
+          <th>来源</th><th>时间</th><th class="r">金额</th><th>对方/商户</th><th>摘要</th>
+        </tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <!-- 采集 -->
+    <section id="page-collect" class="page">
+      <div class="page-head"><h1>采集中心</h1></div>
+      <div class="panel hint-panel">
+        点击「开始采集」即可，<b>全程无弹窗</b>：需要登录时二维码直接显示在页面里，用手机 App 扫码即可；
+        登录一次后，以后采集全程后台静默完成。（拼多多为短信验证码登录，首次会弹出小窗口）
+      </div>
+      <div class="cards" id="collect-cards"></div>
+      <div class="panel" id="collect-detail" style="display:none">
+        <div class="row">
+          <div id="qr-box" style="text-align:center;min-width:220px">
+            <h3 id="qr-title">扫码登录</h3>
+            <div id="qr-img-wrap"><div class="qr-placeholder">二维码将显示在这里</div></div>
+          </div>
+          <div style="flex:1">
+            <h3>实时日志 <span id="collect-log-title"></span></h3>
+            <pre id="collect-log"></pre>
+            <button class="ghost" onclick="collectStop(currentPlatform)">⏹ 停止任务</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 导入 -->
+    <section id="page-import" class="page">
+      <div class="page-head"><h1>导入数据</h1></div>
+      <div class="row">
+        <div class="panel half">
+          <h3>📦 订单文件（CSV / XLSX / JSON）</h3>
+          <p class="hint">支持各平台开源脚本导出格式，自动识别平台与表头。</p>
+          <input type="file" id="orders-files" multiple accept=".csv,.xlsx,.xls,.json">
+          <button class="primary" onclick="uploadFiles('orders')">上传订单</button>
+        </div>
+        <div class="panel half">
+          <h3>💳 账单文件（微信 / 支付宝 / 银行 / 云闪付 / 数币 / PDF）</h3>
+          <p class="hint">微信：钱包→账单→下载账单（个人对账）；支付宝：开具交易流水证明；
+          云闪付：账单导出 Excel；数字人民币：流水打印；银行：手机银行导出。</p>
+          <input id="bank-account" placeholder="银行账户尾号（可选）">
+          <input type="file" id="bills-files" multiple accept=".csv,.xlsx,.xls,.pdf">
+          <button class="primary" onclick="uploadFiles('bills')">上传账单</button>
+        </div>
+      </div>
+      <div class="panel"><h3>导入历史</h3><table class="tbl" id="imports-table"><thead><tr>
+        <th>时间</th><th>文件</th><th>类型</th><th>来源</th><th>解析</th><th>新增</th><th>重复</th>
+      </tr></thead><tbody></tbody></table></div>
+    </section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

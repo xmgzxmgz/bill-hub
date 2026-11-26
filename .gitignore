@@ -1,0 +1,20 @@
+# 个人数据 —— 绝对不能进仓库
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+auth.json
+*auth*.json
+output/
+
+# 运行环境
+.venv/
+venv/
+.pw-browsers/
+__pycache__/
+*.pyc
+.DS_Store
+
+# 本地配置
+config.local.*
