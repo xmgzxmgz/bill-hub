@@ -169,6 +169,17 @@ sample_data/          合成示例数据
 新增平台采集器请实现 `server/collector/base.py` 的 `urls / is_logged_in / collect` 三个方法。
 提交前请确认 `data/` 未被纳入版本控制。
 
+### 分支约定
+
+| 分支 | 用途 | 规则 |
+|---|---|---|
+| `main` | 稳定分支，随时可运行 | 受保护：必须通过 CI（`test`），禁止强推与删除 |
+| `feat/<主题>` | 新功能 | 从 `main` 切出，PR 合入 |
+| `fix/<问题>` | 缺陷修复 | 同上 |
+| `docs/<主题>` | 文档与截图 | 同上 |
+
+本地开发：`git switch -c feat/category-editor main` → 提交 → `gh pr create` → CI 通过后合并。
+
 ## License
 
 MIT
