@@ -1,111 +1,145 @@
-/* bill-hub v2 前端逻辑 */
-const $ = (sel) => document.querySelector(sel);
+/* bill-hub · 前端逻辑 */
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
 const fmt = (n) => n == null ? "-" : Number(n).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const int = (n) => n == null ? "-" : Number(n).toLocaleString("zh-CN");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const PLATFORMS = ["pdd", "taobao", "tmall", "jd", "meituan", "douyin", "other"];
-const SOURCE_NAMES = { wechat: "微信", alipay: "支付宝", bank: "银行卡", unionpay: "云闪付", dcep: "数字人民币" };
-const CLASS_LABEL = { done: "成交", refunded: "退款", cancelled: "取消", pending: "进行中" };
-const STATUS_TEXT = { idle: "待启动", launching: "启动中…", waiting_login: "等待扫码登录",
-  collecting: "采集中…", done: "✅ 完成", error: "❌ 出错", stopped: "已停止" };
+const SRC = { wechat: "微信", alipay: "支付宝", bank: "银行卡", unionpay: "云闪付", dcep: "数字人民币" };
+const CLS = { done: "成交", refunded: "退款", cancelled: "取消", pending: "进行中" };
+const CSTAT = { idle: "待启动", launching: "启动中", waiting_login: "等待扫码", collecting: "采集中", done: "完成", error: "出错", stopped: "已停止" };
 const charts = {};
+let palette = {};
 
-/* ---------- 框架 ---------- */
-document.querySelectorAll(".nav").forEach(el => {
-  el.onclick = () => {
-    document.querySelectorAll(".nav").forEach(e => e.classList.remove("active"));
-    document.querySelectorAll(".page").forEach(e => e.classList.remove("active"));
-    el.classList.add("active");
-    $("#page-" + el.dataset.page).classList.add("active");
-    const loaders = { overview: loadOverview, analytics: loadAnalytics, orders: loadOrders,
-      bills: loadBills, matches: loadMatches, discrepancies: loadDiscrepancies,
-      collect: loadCollect, import: loadImports };
-    loaders[el.dataset.page]?.();
-    Object.values(charts).forEach(c => c.resize());
-  };
+/* ---------- 主题 ---------- */
+function applyTheme(t, reload = false) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem("bh-theme", t);
+  palette = t === "dark"
+    ? { text: "#b6bdcf", muted: "#8b93a7", grid: "#232a38", series: ["#7c83ff", "#34d399", "#fbbf24", "#f87171", "#a78bfa", "#38bdf8", "#fb923c", "#a3e635", "#f472b6", "#94a3b8"] }
+    : { text: "#475467", muted: "#667085", grid: "#eef0f4", series: ["#4f46e5", "#059669", "#d97706", "#dc2626", "#7c3aed", "#0284c7", "#ea580c", "#65a30d", "#db2777", "#64748b"] };
+  Object.values(charts).forEach(c => c.dispose());
+  Object.keys(charts).forEach(k => delete charts[k]);
+  if (reload) {
+    const active = document.querySelector(".nav.active")?.dataset.page || "overview";
+    loaders[active]?.();
+  }
+}
+$("#theme-toggle").onclick = () => {
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
+};
+
+/* ---------- 路由 ---------- */
+const loaders = { overview: loadOverview, analytics: loadAnalytics, orders: loadOrders,
+  bills: loadBills, matches: loadMatches, discrepancies: loadDisc, collect: loadCollect, import: loadImports };
+$$(".nav").forEach(el => el.onclick = () => {
+  $$(".nav").forEach(e => e.classList.remove("active"));
+  $$(".page").forEach(e => e.classList.remove("active"));
+  el.classList.add("active");
+  $("#page-" + el.dataset.page).classList.add("active");
+  loaders[el.dataset.page]?.();
 });
-window.addEventListener("resize", () => Object.values(charts).forEach(c => c.resize()));
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
   if (!r.ok) {
-    const err = await r.json().catch(() => ({}));
-    throw new Error(err.detail || r.statusText);
+    const e = await r.json().catch(() => ({}));
+    throw new Error(e.detail || r.statusText);
   }
   return r.json();
 }
-function chart(id) {
-  if (!window.echarts) return null;
-  if (!charts[id]) charts[id] = echarts.init(document.getElementById(id));
-  return charts[id];
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.remove("show"), 2400);
 }
-function refreshAll() { loadOverview(); }
+function exportCsv(kind) { window.open(`/api/export/${kind}`, "_blank"); }
+
+/* 分段控件 */
+function bindSeg(sel, onChange) {
+  $$(sel + " button").forEach(b => b.onclick = () => {
+    $$(sel + " button").forEach(x => x.classList.remove("on"));
+    b.classList.add("on");
+    onChange?.(b.dataset.v);
+  });
+}
+const segVal = (sel) => $(sel + " button.on")?.dataset.v ?? "";
+
+/* ECharts */
+function chart(id, opt) {
+  if (!window.echarts) return;
+  if (!charts[id]) charts[id] = echarts.init(document.getElementById(id));
+  charts[id].setOption({
+    textStyle: { fontFamily: "inherit", color: palette.text },
+    tooltip: { backgroundColor: "rgba(20,24,34,.94)", borderWidth: 0, textStyle: { color: "#fff", fontSize: 12 } },
+    ...opt,
+  }, true);
+}
+const axisCommon = () => ({
+  axisLine: { show: false }, axisTick: { show: false },
+  axisLabel: { color: palette.muted, fontSize: 11 },
+  splitLine: { lineStyle: { color: palette.grid } },
+});
 
 /* ---------- 总览 ---------- */
 async function loadOverview() {
-  const s = await api("/api/summary");
-  const a = await api("/api/analytics").catch(() => null);
-  const matchedTotal = Object.entries(s.match_stats).filter(([k]) => k !== "refund").reduce((x, [, v]) => x + v, 0);
-  $("#ov-cards").innerHTML = `
-    <div class="card"><div class="label">✅ 成交订单（已剔除退款/取消）</div>
-      <div class="num">${s.done_count}</div><div class="label">有效消费 ¥${fmt(s.order_total_amount)}</div></div>
-    <div class="card"><div class="label">↩️ 退款订单</div>
-      <div class="num" style="color:var(--orange)">${s.refunded_count}</div>
-      <div class="label">退款 ¥${fmt(s.refunded_amount)}</div></div>
-    <div class="card"><div class="label">🚫 取消 / 进行中</div>
-      <div class="num" style="color:var(--muted)">${s.cancelled_count}</div>
-      <div class="label">进行中 ${s.pending_count} 单</div></div>
-    <div class="card"><div class="label">💳 账单流水</div>
-      <div class="num">${s.bills_total}</div><div class="label">支出 ¥${fmt(s.bill_expense_total)}</div></div>
-    <div class="card"><div class="label">🔗 匹配覆盖</div>
-      <div class="num" style="color:var(--green)">${matchedTotal}</div>
-      <div class="label">L1:${s.match_stats.L1 || 0} L2:${s.match_stats.L2 || 0} 退款:${s.match_stats.refund || 0}</div></div>`;
+  const [s, a] = await Promise.all([api("/api/summary"), api("/api/analytics").catch(() => null)]);
+  const matched = Object.entries(s.match_stats).filter(([k]) => k !== "refund").reduce((x, [, v]) => x + v, 0);
+  const coverage = s.done_count + s.refunded_count > 0
+    ? (matched / (s.done_count + s.refunded_count) * 100).toFixed(0) : 0;
+  $("#ov-kpis").innerHTML = `
+    <div class="kpi ok"><div class="k-label"><span class="dot"></span>有效消费</div>
+      <div class="k-value">¥${fmt(s.order_total_amount)}</div>
+      <div class="k-meta">${int(s.done_count)} 笔成交订单</div></div>
+    <div class="kpi warn"><div class="k-label"><span class="dot"></span>退款</div>
+      <div class="k-value">¥${fmt(s.refunded_amount)}</div>
+      <div class="k-meta">${int(s.refunded_count)} 笔 · 取消 ${int(s.cancelled_count)} 笔</div></div>
+    <div class="kpi"><div class="k-label"><span class="dot"></span>账单支出</div>
+      <div class="k-value">¥${fmt(s.bill_expense_total)}</div>
+      <div class="k-meta">${int(s.bills_total)} 笔流水</div></div>
+    <div class="kpi"><div class="k-label"><span class="dot"></span>匹配覆盖</div>
+      <div class="k-value">${coverage}%</div>
+      <div class="k-meta">已匹配 ${int(matched)} 笔 · 退款匹配 ${int(s.match_stats.refund || 0)}</div></div>`;
 
-  // 平台消费（甜甜圈）
-  const c1 = chart("ov-chart-platform");
-  if (c1) c1.setOption({
-    tooltip: { trigger: "item", formatter: p => `${p.name}: ¥${fmt(p.value)}（${p.percent}%）` },
-    legend: { bottom: 0, textStyle: { color: "#8a92a8" } },
-    series: [{ type: "pie", radius: ["45%", "70%"], center: ["50%", "45%"],
-      label: { color: "#8a92a8" },
-      data: s.by_platform.map(p => ({ name: p.platform, value: p.total })) }],
-    textStyle: { fontFamily: "inherit" },
+  if (a) { renderTrend("ov-trend", a.trend); }
+  chart("ov-platform", {
+    tooltip: { trigger: "item", formatter: p => `${p.name}<br/>¥${fmt(p.value)} · ${p.percent}%` },
+    legend: { bottom: 0, icon: "circle", itemWidth: 7, itemHeight: 7, textStyle: { color: palette.muted, fontSize: 11 } },
+    series: [{ type: "pie", radius: ["52%", "74%"], center: ["50%", "44%"],
+      itemStyle: { borderColor: "transparent", borderWidth: 2 },
+      label: { show: false },
+      data: s.by_platform.map(p => ({ name: p.platform, value: p.total })),
+      color: palette.series }],
   });
-
-  // 匹配覆盖（横向条形）
-  const c2 = chart("ov-chart-match");
-  if (c2) {
-    const ms = s.match_stats;
-    c2.setOption({
-      grid: { left: 80, right: 30, top: 10, bottom: 10 },
-      xAxis: { type: "value", splitLine: { lineStyle: { color: "#262d3f" } } },
-      yAxis: { type: "category", data: ["L1 精确", "L2 时间窗", "L3 待复核", "退款匹配"],
-        axisLabel: { color: "#8a92a8" } },
-      series: [{ type: "bar", data: [ms.L1 || 0, ms.L2 || 0, ms.L3 || 0, ms.refund || 0],
-        itemStyle: { borderRadius: 6, color: p => ["#34d399", "#5b8cff", "#fbbf24", "#8b5cf6"][p.dataIndex] },
-        label: { show: true, position: "right", color: "#e8eaf2" } }],
-    });
-  }
-
-  // 月度趋势（与分析页共用渲染函数）
-  if (a) renderTrend("ov-chart-trend", a.trend);
+  const ms = s.match_stats;
+  const levels = ["L1 精确", "L2 时间窗", "L3 待复核", "退款匹配"];
+  const values = [ms.L1 || 0, ms.L2 || 0, ms.L3 || 0, ms.refund || 0];
+  const colors = [palette.series[0], palette.series[1], palette.series[2], palette.series[4]];
+  chart("ov-match", {
+    grid: { left: 90, right: 50, top: 10, bottom: 20 },
+    xAxis: { type: "value", ...axisCommon() },
+    yAxis: { type: "category", data: [...levels].reverse(),
+      ...axisCommon(), splitLine: { show: false } },
+    series: [{ type: "bar", barWidth: 14,
+      data: values.map((v, i) => ({ value: v, itemStyle: { color: colors[i], borderRadius: [0, 4, 4, 0] } })).reverse(),
+      label: { show: true, position: "right", color: palette.text, fontSize: 11 } }],
+  });
 }
 
 function renderTrend(id, trend) {
-  const c = chart(id);
-  if (!c) return;
-  c.setOption({
+  chart(id, {
     tooltip: { trigger: "axis" },
-    legend: { textStyle: { color: "#8a92a8" } },
-    grid: { left: 60, right: 30, top: 40, bottom: 30 },
-    xAxis: { type: "category", data: trend.map(t => t.month),
-      axisLabel: { color: "#8a92a8" }, splitLine: { lineStyle: { color: "#262d3f" } } },
-    yAxis: { type: "value", axisLabel: { color: "#8a92a8" },
-      splitLine: { lineStyle: { color: "#262d3f" } } },
+    legend: { top: 0, right: 0, icon: "roundRect", itemWidth: 10, itemHeight: 4, textStyle: { color: palette.muted, fontSize: 11 } },
+    grid: { left: 56, right: 16, top: 34, bottom: 24 },
+    xAxis: { type: "category", data: trend.map(t => t.month.slice(2)), ...axisCommon(), splitLine: { show: false } },
+    yAxis: { type: "value", ...axisCommon() },
     series: [
-      { name: "有效消费", type: "bar", data: trend.map(t => t.spend), barMaxWidth: 32,
-        itemStyle: { borderRadius: [6, 6, 0, 0], color: "#5b8cff" } },
-      { name: "退款", type: "line", smooth: true, data: trend.map(t => t.refund),
-        itemStyle: { color: "#fbbf24" }, lineStyle: { width: 2.5 } },
+      { name: "有效消费", type: "bar", data: trend.map(t => t.spend), barMaxWidth: 22,
+        itemStyle: { color: palette.series[0], borderRadius: [3, 3, 0, 0] } },
+      { name: "退款", type: "line", data: trend.map(t => t.refund), smooth: true, symbolSize: 4,
+        lineStyle: { width: 1.5, color: palette.series[2] }, itemStyle: { color: palette.series[2] } },
     ],
   });
 }
@@ -113,162 +147,204 @@ function renderTrend(id, trend) {
 /* ---------- 消费分析 ---------- */
 async function loadAnalytics() {
   const a = await api("/api/analytics");
-  $("#an-summary").innerHTML = "💡 " + esc(a.summary);
+  $("#an-summary").textContent = a.summary;
   renderTrend("an-trend", a.trend);
-
-  const cc = chart("an-cats");
-  if (cc) cc.setOption({
-    tooltip: { trigger: "item", formatter: p => `${p.name}: ¥${fmt(p.value)}（${p.percent}%）` },
-    legend: { type: "scroll", bottom: 0, textStyle: { color: "#8a92a8" } },
-    series: [{ type: "pie", radius: ["40%", "68%"], center: ["50%", "44%"],
-      label: { color: "#8a92a8", formatter: "{b} {d}%" },
-      data: a.categories.map(c => ({ name: c.category, value: c.amount })),
-      color: ["#5b8cff", "#34d399", "#fbbf24", "#f87171", "#8b5cf6", "#38bdf8", "#fb923c", "#a3e635", "#f472b6", "#94a3b8", "#64748b"] }],
+  chart("an-cats", {
+    tooltip: { trigger: "item", formatter: p => `${p.name}<br/>¥${fmt(p.value)} · ${p.percent}%` },
+    legend: { type: "scroll", bottom: 0, icon: "circle", itemWidth: 7, itemHeight: 7, textStyle: { color: palette.muted, fontSize: 11 } },
+    series: [{ type: "pie", radius: ["46%", "68%"], center: ["50%", "44%"],
+      itemStyle: { borderColor: "transparent", borderWidth: 2 }, label: { show: false },
+      data: a.categories.map(c => ({ name: c.category, value: c.amount })), color: palette.series }],
   });
-
   const total = a.categories.reduce((x, c) => x + c.amount, 0) || 1;
-  $("#an-cat-table tbody").innerHTML = a.categories.map(c => `
-    <tr><td>${esc(c.category)}</td><td>${c.count}</td><td class="r">¥${fmt(c.amount)}</td>
+  $("#an-cat-body").innerHTML = a.categories.map(c => `
+    <tr><td>${esc(c.category)}</td><td class="r">${int(c.count)}</td><td class="r">¥${fmt(c.amount)}</td>
     <td class="r">${(c.amount / total * 100).toFixed(1)}%</td></tr>`).join("") ||
     '<tr><td colspan="4" class="empty">暂无数据</td></tr>';
-  $("#an-shop-table tbody").innerHTML = a.top_shops.map(s => `
-    <tr><td class="wrap">${esc(s.shop)}</td><td>${s.count}</td><td class="r">¥${fmt(s.amount)}</td></tr>`).join("") ||
+  $("#an-shop-body").innerHTML = a.top_shops.map(s => `
+    <tr><td class="wrap">${esc(s.shop)}</td><td class="r">${int(s.count)}</td><td class="r">¥${fmt(s.amount)}</td></tr>`).join("") ||
     '<tr><td colspan="3" class="empty">暂无数据</td></tr>';
-  $("#an-biggest").innerHTML = a.biggest
-    ? `<h3>🏆 最大单笔消费</h3><div>¥${fmt(a.biggest.amount)} — ${esc(a.biggest.title || "")}
-       <span style="color:var(--muted)">（${esc(a.biggest.shop)} · ${esc(a.biggest.pay_time)}）</span></div>`
-    : "";
 }
 
 /* ---------- 订单 ---------- */
+bindSeg("#order-status-seg", loadOrders);
 async function loadOrders() {
-  const sel = $("#order-platform");
-  if (!sel.options.length) sel.innerHTML = '<option value="">全部平台</option>' + PLATFORMS.map(p => `<option value="${p}">${p}</option>`).join("");
-  const catSel = $("#order-category");
-  const a = await api("/api/analytics").catch(() => null);
-  if (catSel && a && !catSel.options.length) {
-    catSel.innerHTML = '<option value="">全部品类</option>' + a.categories.map(c => `<option value="${c.category}">${c.category}</option>`).join("");
+  if (!document.querySelector("#page-orders").classList.contains("active")
+      && !document.querySelector("#page-orders").dataset.loaded) return;
+  const ps = $("#order-platform");
+  if (ps.options.length <= 1) ps.innerHTML = '<option value="">全部平台</option>' +
+    PLATFORMS.map(p => `<option value="${p}">${p}</option>`).join("");
+  const cs = $("#order-category");
+  if (cs.options.length <= 1) {
+    const a = await api("/api/analytics").catch(() => null);
+    if (a) cs.innerHTML = '<option value="">全部品类</option>' +
+      a.categories.map(c => `<option value="${c.category}">${c.category}</option>`).join("");
   }
   const q = new URLSearchParams({
-    platform: sel.value, keyword: $("#order-keyword").value,
-    status_class: $("#order-status-class").value,
-    category: $("#order-category").value, month: $("#order-month").value,
+    platform: ps.value, keyword: $("#order-keyword").value, category: cs.value,
+    status_class: segVal("#order-status-seg"), date_from: $("#order-from").value, date_to: $("#order-to").value,
   });
   const rows = await api(`/api/orders?${q}`);
+  $("#page-orders").dataset.loaded = "1";
   $("#orders-table tbody").innerHTML = rows.length ? rows.map(o => `
     <tr class="row-${o.status_class}">
-    <td><span class="badge ${o.platform}">${o.platform}</span></td>
-    <td>${esc((o.pay_time || "").slice(0, 16))}</td>
-    <td class="wrap">${esc(o.title)}</td><td>${esc(o.shop)}</td><td>${esc(o.category || "")}</td>
-    <td class="r">¥${fmt(o.amount)}</td>
-    <td class="r">${o.refund_amount ? "¥" + fmt(o.refund_amount) : "-"}</td>
-    <td><span class="badge sc-${o.status_class}">${CLASS_LABEL[o.status_class] || ""} ${esc(o.status)}</span></td></tr>`).join("")
-    : '<tr><td colspan="8" class="empty">该筛选条件下暂无订单</td></tr>';
-  const total = rows.reduce((x, o) => x + (o.status_class === "done" ? o.amount : 0), 0);
-  $("#orders-stat").textContent = rows.length ? `${rows.length} 单 · 成交合计 ¥${fmt(total)}` : "";
+      <td><span class="tag ${o.platform}">${o.platform}</span></td>
+      <td>${esc((o.pay_time || "").slice(0, 16))}</td>
+      <td class="wrap" title="${esc(o.title)}">${esc(o.title)}</td>
+      <td class="wrap">${esc(o.shop)}</td>
+      <td><span class="tag">${esc(o.category || "-")}</span></td>
+      <td class="r">¥${fmt(o.amount)}</td>
+      <td class="r">${o.refund_amount ? "¥" + fmt(o.refund_amount) : "-"}</td>
+      <td><span class="tag ${o.status_class}">${esc(o.status || CLS[o.status_class])}</span></td>
+    </tr>`).join("") : '<tr><td colspan="8" class="empty">该条件下没有订单</td></tr>';
+  const total = rows.reduce((x, o) => x + (o.status_class === "done" ? (o.amount || 0) : 0), 0);
+  $("#orders-stat").textContent = rows.length ? `${int(rows.length)} 单 · 成交合计 ¥${fmt(total)}` : "";
 }
 
 /* ---------- 账单 ---------- */
 async function loadBills() {
-  const q = new URLSearchParams({ source: $("#bill-source").value, direction: $("#bill-direction").value, keyword: $("#bill-keyword").value });
+  const q = new URLSearchParams({ source: $("#bill-source").value, direction: $("#bill-direction").value,
+    keyword: $("#bill-keyword").value, date_from: $("#bill-from").value, date_to: $("#bill-to").value });
   const rows = await api(`/api/bills?${q}`);
   $("#bills-table tbody").innerHTML = rows.length ? rows.map(b => `
-    <tr><td>${SOURCE_NAMES[b.source] || b.source}</td><td>${esc(b.tx_time)}</td>
-    <td style="color:${b.direction === "income" ? "var(--green)" : "var(--red)"}">${b.direction === "income" ? "收入" : "支出"}</td>
-    <td class="r">¥${fmt(b.amount)}</td><td class="wrap">${esc(b.counterparty)}</td>
-    <td class="wrap">${esc(b.goods)}</td><td>${esc(b.tx_id)}</td></tr>`).join("")
+    <tr><td><span class="tag">${SRC[b.source] || b.source}</span></td>
+      <td>${esc(b.tx_time)}</td>
+      <td style="color:${b.direction === "income" ? "var(--ok)" : "var(--text-2)"}">${b.direction === "income" ? "收入" : "支出"}</td>
+      <td class="r">¥${fmt(b.amount)}</td>
+      <td class="wrap">${esc(b.counterparty)}</td>
+      <td class="wrap">${esc(b.goods)}</td>
+      <td style="color:var(--muted)">${esc(b.tx_id)}</td></tr>`).join("")
     : '<tr><td colspan="7" class="empty">暂无账单</td></tr>';
-  const expense = rows.filter(b => b.direction === "expense").reduce((x, b) => x + b.amount, 0);
-  $("#bills-stat").textContent = rows.length ? `${rows.length} 笔 · 支出合计 ¥${fmt(expense)}` : "";
+  const exp = rows.filter(b => b.direction === "expense").reduce((x, b) => x + b.amount, 0);
+  $("#bills-stat").textContent = rows.length ? `${int(rows.length)} 笔 · 支出合计 ¥${fmt(exp)}` : "";
 }
 
 /* ---------- 匹配 ---------- */
+bindSeg("#match-level-seg", () => loadMatches());
 async function runMatch() {
   $("#match-run-result").textContent = "匹配中…";
   const r = await api("/api/match/run", { method: "POST" });
-  $("#match-run-result").innerHTML = `完成：订单 ${r.orders_total} / 账单 ${r.bills_total} →
-    L1 ${r.l1} · L2 ${r.l2} · 待复核 ${r.l3} · 退款 ${r.refund_matched} ·
-    <span style="color:var(--orange)">未匹配订单 ${r.unmatched_orders}</span> ·
-    <span style="color:var(--orange)">未匹配账单 ${r.unmatched_bills}</span>`;
+  $("#match-run-result").textContent =
+    `订单 ${r.orders_total} · 账单 ${r.bills_total} → L1 ${r.l1} / L2 ${r.l2} / 待复核 ${r.l3} / 退款 ${r.refund_matched}，未匹配订单 ${r.unmatched_orders}、账单 ${r.unmatched_bills}`;
+  toast("匹配完成");
   loadMatches();
 }
 async function loadMatches() {
-  const rows = await api(`/api/matches?level=${$("#match-level").value}`);
+  const level = segVal("#match-level-seg");
+  const rows = await api(`/api/matches?level=${level}`);
   $("#matches-table tbody").innerHTML = rows.length ? rows.map(m => `
-    <tr><td><span class="badge ${m.level}">${m.level === "refund" ? "退款" : m.level}</span></td>
-    <td>${(m.score * 100).toFixed(0)}%</td>
-    <td><span class="badge ${m.platform}">${m.platform}</span></td>
-    <td>${esc(m.order_id)}</td><td class="wrap">${esc(m.order_title)}</td>
-    <td class="r">¥${fmt(m.order_amount)}</td>
-    <td>${SOURCE_NAMES[m.source] || m.source}</td><td>${esc(m.tx_time)}</td>
-    <td class="r">¥${fmt(m.bill_amount)}</td><td class="wrap">${esc(m.note)}</td>
-    <td><button class="mini primary" onclick="confirmMatch(${m.match_id})">确认</button>
-    <button class="mini" onclick="rejectMatch(${m.match_id})">取消</button></td></tr>`).join("")
-    : '<tr><td colspan="11" class="empty">暂无匹配结果，点「重新跑匹配」</td></tr>';
+    <tr>
+      <td><span class="tag ${m.level}">${m.level === "refund" ? "退款" : m.level === "manual" ? "人工" : m.level}</span></td>
+      <td class="r">${(m.score * 100).toFixed(0)}%</td>
+      <td><span class="tag ${m.platform}">${m.platform}</span> <span style="color:var(--muted)">${esc(m.order_id.slice(-8))}</span></td>
+      <td class="wrap" title="${esc(m.order_title)}">${esc(m.order_title)}</td>
+      <td class="r">¥${fmt(m.order_amount)}</td>
+      <td>${SRC[m.source] || m.source}</td>
+      <td>${esc((m.tx_time || "").slice(0, 16))}</td>
+      <td class="r">¥${fmt(m.bill_amount)}</td>
+      <td class="wrap" style="color:var(--muted)">${esc(m.note)}</td>
+      <td style="text-align:right"><button class="btn ghost sm" onclick="unmatch(${m.match_id},'${m.level}')">解除</button></td>
+    </tr>`).join("") : '<tr><td colspan="10" class="empty">暂无匹配结果，点「重新匹配」</td></tr>';
 }
-async function confirmMatch(id) { await api(`/api/matches/${id}/confirm`, { method: "POST" }); loadMatches(); }
-async function rejectMatch(id) { await api(`/api/matches/${id}/reject`, { method: "POST" }); loadMatches(); }
+async function unmatch(id, level) {
+  await api(level === "manual" ? `/api/matches/manual/${id}` : `/api/matches/${id}/reject`, { method: level === "manual" ? "DELETE" : "POST" });
+  toast("已解除");
+  loadMatches();
+}
 
-/* ---------- 差异 ---------- */
-async function loadDiscrepancies() {
+/* ---------- 差异清单 + 手动关联 ---------- */
+let discState = { orders: [], bills: [] };
+bindSeg("#disc-seg", (v) => {
+  $("#disc-orders-wrap").style.display = v === "orders" ? "" : "none";
+  $("#disc-bills-wrap").style.display = v === "bills" ? "" : "none";
+});
+async function loadDisc() {
   const d = await api("/api/discrepancies");
-  $("#unmatched-orders-table tbody").innerHTML = d.unmatched_orders.length ? d.unmatched_orders.map(o => `
-    <tr><td><span class="badge ${o.platform}">${o.platform}</span></td><td>${esc(o.order_id)}</td>
-    <td class="wrap">${esc(o.title)}</td><td class="r">¥${fmt(o.amount)}</td>
-    <td class="r">${o.refund_amount ? "¥" + fmt(o.refund_amount) : "-"}</td>
-    <td>${esc((o.pay_time || "").slice(0, 16))}</td></tr>`).join("")
-    : '<tr><td colspan="6" class="empty">✅ 全部订单都匹配到了账单</td></tr>';
-  $("#unmatched-bills-table tbody").innerHTML = d.unmatched_bills.length ? d.unmatched_bills.map(b => `
-    <tr><td>${SOURCE_NAMES[b.source] || b.source}</td><td>${esc(b.tx_time)}</td>
-    <td class="r">¥${fmt(b.amount)}</td><td class="wrap">${esc(b.counterparty)}</td>
-    <td class="wrap">${esc(b.goods)}</td></tr>`).join("")
-    : '<tr><td colspan="5" class="empty">✅ 全部支出都匹配到了订单</td></tr>';
+  discState = d;
+  $("#disc-orders-table tbody").innerHTML = d.unmatched_orders.length ? d.unmatched_orders.map(o => `
+    <tr><td><span class="tag ${o.platform}">${o.platform}</span></td>
+      <td>${esc(o.order_id)}</td><td class="wrap" title="${esc(o.title)}">${esc(o.title)}</td>
+      <td class="r">¥${fmt(o.amount)}</td><td>${esc((o.pay_time || "").slice(0, 16))}</td>
+      <td style="text-align:right"><button class="btn ghost sm" onclick="openMatch(${o.id},'order')">关联账单</button></td></tr>`).join("")
+    : '<tr><td colspan="6" class="empty">所有订单都匹配到了账单</td></tr>';
+  $("#disc-bills-table tbody").innerHTML = d.unmatched_bills.length ? d.unmatched_bills.map(b => `
+    <tr><td><span class="tag">${SRC[b.source] || b.source}</span></td>
+      <td>${esc(b.tx_time)}</td><td class="r">¥${fmt(b.amount)}</td>
+      <td class="wrap">${esc(b.counterparty)}</td><td class="wrap">${esc(b.goods)}</td>
+      <td style="text-align:right"><button class="btn ghost sm" onclick="openMatch(${b.id},'bill')">关联订单</button></td></tr>`).join("")
+    : '<tr><td colspan="6" class="empty">所有支出都匹配到了订单</td></tr>';
 }
+
+function openMatch(id, side) {
+  const modal = $("#modal");
+  modal.style.display = "grid";
+  const src = side === "order" ? discState.unmatched_orders.find(o => o.id === id)
+    : discState.unmatched_bills.find(b => b.id === id);
+  const cands = (side === "order" ? discState.unmatched_bills : discState.unmatched_orders)
+    .map(c => ({ ...c, amt: c.amount, t: c.pay_time || c.tx_time || "" }))
+    .sort((a, b) => Math.abs(a.amt - src.amount) - Math.abs(b.amt - src.amount))
+    .slice(0, 30);
+  $("#modal-title").textContent = side === "order" ? "为订单选择对应账单" : "为账单选择对应订单";
+  $("#modal-sub").textContent = side === "order"
+    ? `订单 ${src.order_id} · ¥${fmt(src.amount)} · ${src.title || ""}`
+    : `账单 ¥${fmt(src.amount)} · ${src.counterparty || ""} · ${src.tx_time}`;
+  $("#modal-list").innerHTML = cands.length ? cands.map(c => `
+    <div class="mrow" onclick="doManual(${side === "order" ? src.id : c.id},${side === "order" ? c.id : src.id})">
+      <div class="m-main">
+        <span class="m-title">${esc(side === "order" ? `${SRC[c.source] || c.source} · ${c.counterparty || ""} ${c.goods || ""}` : `${c.order_id} · ${c.title || ""}`)}</span>
+        <span class="m-meta">${esc((side === "order" ? c.tx_time : c.pay_time) || "")}</span>
+      </div>
+      <div style="text-align:right">
+        <div style="font-variant-numeric:tabular-nums">¥${fmt(c.amt)}</div>
+        <div class="m-meta">差 ¥${fmt(Math.abs(c.amt - src.amount))}</div>
+      </div>
+    </div>`).join("") : '<div class="empty">对方列表为空</div>';
+}
+function closeModal() { $("#modal").style.display = "none"; }
+async function doManual(orderId, billId) {
+  try {
+    await api(`/api/matches/manual?order_row_id=${orderId}&bill_row_id=${billId}`, { method: "POST" });
+    closeModal(); toast("已关联"); loadDisc();
+  } catch (e) { toast(e.message); }
+}
+$("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
 
 /* ---------- 采集中心 ---------- */
-let currentPlatform = null;
-let collectTimer = null;
-const COLLECT_PLATFORMS = [
-  ["pdd", "拼多多", "首次短信验证码（弹小窗）", "✅ 实测通过"],
-  ["taobao", "淘宝", "扫码（页面内嵌）", "✅"],
-  ["jd", "京东", "扫码（页面内嵌）", "✅"],
-  ["meituan", "美团", "扫码（页面内嵌）", "⚠️ 实验性"],
-  ["douyin", "抖音商城", "扫码（页面内嵌）", "⚠️ 实验性"],
+let currentPlatform = null, collectTimer = null;
+const CP = [
+  ["pdd", "拼多多", "短信验证码登录（首次弹窗）", "已实测"],
+  ["taobao", "淘宝", "扫码登录", "—"],
+  ["jd", "京东", "扫码登录", "—"],
+  ["meituan", "美团", "扫码登录", "实验性"],
+  ["douyin", "抖音商城", "扫码登录", "实验性"],
 ];
-
 async function loadCollect() {
   const st = await api("/api/collect/status").catch(() => ({}));
-  $("#collect-cards").innerHTML = COLLECT_PLATFORMS.map(([p, name, login, note]) => {
+  $("#collect-cards").innerHTML = CP.map(([p, name, login, note]) => {
     const s = st[p] || { status: "idle", found: 0 };
-    return `<div class="card">
-      <div class="label"><span class="badge ${p}">${name}</span></div>
-      <div class="num" style="font-size:17px">${STATUS_TEXT[s.status] || s.status}</div>
-      <div style="color:var(--muted);font-size:12px;margin:8px 0">${login}<br>${note}
-      ${s.found ? `<br>已捕获 <b style="color:var(--accent)">${s.found}</b> 条` : ""}</div>
-      <button class="primary" onclick="collectStart('${p}')">▶ 开始采集</button>
-      <button class="ghost" onclick="showLog('${p}')">📋 日志</button>
-    </div>`;
+    const running = ["launching", "waiting_login", "collecting"].includes(s.status);
+    return `<div class="kpi collect-card">
+      <div class="k-label"><span class="tag ${p}">${name}</span><span style="margin-left:auto;color:${running ? "var(--accent)" : "var(--muted)"}">${CSTAT[s.status] || s.status}</span></div>
+      <div class="k-value" style="font-size:14px">${s.found ? `已捕获 ${int(s.found)} 条` : login}</div>
+      <div class="k-meta">${note}</div>
+      <div class="acts">
+        <button class="btn primary sm" onclick="collectStart('${p}')">开始采集</button>
+        <button class="btn ghost sm" onclick="showLog('${p}')">日志</button>
+      </div></div>`;
   }).join("");
   if (currentPlatform) refreshLog();
 }
-
-async function collectStart(platform) {
+async function collectStart(p) {
   try {
-    await api(`/api/collect/${platform}/start`, { method: "POST" });
-    currentPlatform = platform;
-    $("#collect-detail").style.display = "";
-    $("#collect-log-title").textContent = `· ${platform}`;
-    if (collectTimer) clearInterval(collectTimer);
-    collectTimer = setInterval(refreshLog, 2000);
-    loadCollect();
-  } catch (e) { alert("启动失败：" + e.message); }
+    await api(`/api/collect/${p}/start`, { method: "POST" });
+    showLog(p); toast("任务已启动");
+  } catch (e) { toast("启动失败：" + e.message); }
 }
-async function collectStop(platform) { await api(`/api/collect/${platform}/stop`, { method: "POST" }); refreshLog(); }
-function showLog(platform) {
-  currentPlatform = platform;
+async function collectStop(p) { await api(`/api/collect/${p}/stop`, { method: "POST" }); refreshLog(); }
+function showLog(p) {
+  currentPlatform = p;
   $("#collect-detail").style.display = "";
-  $("#collect-log-title").textContent = `· ${platform}`;
-  if (collectTimer) clearInterval(collectTimer);
+  clearInterval(collectTimer);
   collectTimer = setInterval(refreshLog, 2000);
   refreshLog();
 }
@@ -277,44 +353,58 @@ async function refreshLog() {
   try {
     const s = await api(`/api/collect/${currentPlatform}/status`);
     $("#collect-log").textContent = (s.log || []).join("\n") || "（暂无日志）";
-    $("#collect-log-title").textContent =
-      `· ${currentPlatform} — ${STATUS_TEXT[s.status] || s.status}${s.found ? `（已捕获 ${s.found}）` : ""}`;
+    $("#collect-log-title").textContent = `${currentPlatform} · ${CSTAT[s.status] || s.status}${s.found ? ` · ${s.found} 条` : ""}`;
     const wrap = $("#qr-img-wrap");
     if (s.qr && s.status === "waiting_login") {
-      wrap.innerHTML = `<img src="${s.qr}" alt="二维码"><div class="hint" style="margin-top:8px">请用对应 App 扫码</div>`;
-      $("#qr-title").innerHTML = '<span class="pulse">等待扫码…</span>';
-    } else if (s.status !== "waiting_login") {
-      wrap.innerHTML = '<div class="qr-placeholder">无需扫码</div>';
+      wrap.innerHTML = `<img src="${s.qr}" alt="登录二维码"><p class="hint" style="margin-top:8px">用手机 App 扫码</p>`;
+      $("#qr-title").textContent = "扫码登录中";
+    } else if (["done", "error", "stopped", "collecting"].includes(s.status)) {
+      wrap.innerHTML = `<div class="qr-placeholder">${s.status === "collecting" ? "已登录，采集中" : "任务已结束"}</div>`;
       $("#qr-title").textContent = "扫码登录";
     }
     if (["done", "error", "stopped"].includes(s.status)) {
-      clearInterval(collectTimer);
-      collectTimer = null;
-      loadCollect();
+      clearInterval(collectTimer); collectTimer = null; loadCollect();
     }
   } catch { }
 }
 
 /* ---------- 导入 ---------- */
+["orders", "bills"].forEach(kind => {
+  const drop = $(`#drop-${kind}`);
+  const input = $(`#${kind}-files`);
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => {
+    e.preventDefault(); drop.classList.remove("over");
+    input.files = e.dataTransfer.files;
+    drop.querySelector(".drop-txt").textContent = [...e.dataTransfer.files].map(f => f.name).join("、").slice(0, 60);
+  });
+  input.addEventListener("change", () => {
+    if (input.files.length) drop.querySelector(".drop-txt").textContent = [...input.files].map(f => f.name).join("、").slice(0, 60);
+  });
+});
 async function uploadFiles(kind) {
-  const input = $(kind === "orders" ? "#orders-files" : "#bills-files");
-  if (!input.files.length) return alert("请先选择文件");
+  const input = $(`#${kind}-files`);
+  if (!input.files.length) return toast("请先选择文件");
   const fd = new FormData();
   for (const f of input.files) fd.append("files", f);
   if (kind === "bills") fd.append("account", $("#bank-account").value);
   const r = await api(`/api/import/${kind}`, { method: "POST", body: fd });
-  alert(r.results.map(x => x.error ? `❌ ${x.filename}: ${x.error}`
-    : `✅ ${x.filename} → ${x.platform || x.source}：解析 ${x.rows} 行，新增 ${x.inserted}，重复 ${x.duplicates}`).join("\n"));
+  toast(r.results.map(x => x.error ? `${x.filename}: ${x.error}`
+    : `${x.filename} → 解析 ${x.rows} 行 / 新增 ${x.inserted} / 重复 ${x.duplicates}`).join("；"));
   input.value = "";
   loadImports();
 }
 async function loadImports() {
   const rows = await api("/api/imports");
-  $("#imports-table tbody").innerHTML = rows.length ? rows.map(i => `
-    <tr><td>${esc(i.imported_at)}</td><td>${esc(i.filename)}</td><td>${i.kind === "order" ? "订单" : "账单"}</td>
-    <td>${esc(i.source)}</td><td>${i.rows}</td><td style="color:var(--green)">${i.inserted}</td>
-    <td>${i.duplicates}</td></tr>`).join("")
+  $("#imports-body").innerHTML = rows.length ? rows.map(i => `
+    <tr><td>${esc(i.imported_at)}</td><td>${esc(i.filename)}</td>
+    <td><span class="tag">${i.kind === "order" ? "订单" : "账单"}</span></td>
+    <td>${SRC[i.source] || esc(i.source)}</td>
+    <td class="r">${i.rows}</td><td class="r" style="color:var(--ok)">${i.inserted}</td>
+    <td class="r">${i.duplicates}</td></tr>`).join("")
     : '<tr><td colspan="7" class="empty">暂无导入记录</td></tr>';
 }
 
+applyTheme(localStorage.getItem("bh-theme") || "light");
 loadOverview();

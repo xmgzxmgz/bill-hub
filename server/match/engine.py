@@ -77,14 +77,15 @@ def run_matching() -> dict:
     # 取消单（未付款）不产生扣款，不参与匹配，也不进差异清单
     orders = [o for o in orders if o["status_class"] != "cancelled"]
 
-    conn.execute("DELETE FROM matches")
-    conn.execute("UPDATE matches SET confirmed=0")
-
-    candidates = []  # (score, level, order, bill, note)
-    consumed_orders: set[int] = set()
-    consumed_bills: set[int] = set()
+    conn.execute("DELETE FROM matches WHERE level != 'manual'")  # 保留人工关联
+    # 人工已关联的订单/账单不参与自动匹配
+    consumed_orders: set[int] = {r["order_row_id"] for r in conn.execute(
+        "SELECT order_row_id FROM matches WHERE level='manual'")}
+    consumed_bills: set[int] = {r["bill_row_id"] for r in conn.execute(
+        "SELECT bill_row_id FROM matches WHERE level='manual'")}
 
     # ---- 粗筛候选 + 打分 ----
+    candidates = []  # (score, level, order, bill, note)
     for o, b in _candidate_pairs(conn, orders, bills):
         o_pay = _ts(o["pay_time"] or o["order_time"])
         b_time = _ts(b["tx_time"])

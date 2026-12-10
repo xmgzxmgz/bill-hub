@@ -1,178 +1,200 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>bill-hub · 订单×账单 对账分析平台</title>
+<title>bill-hub · 订单账单对账</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
 </head>
 <body>
 <div class="app">
-  <aside class="side">
-    <div class="brand"><span class="logo">⎘</span> bill-hub</div>
-    <div class="brand-sub">本地订单 × 账单 对账分析</div>
-    <nav>
-      <a class="nav active" data-page="overview"><i>📊</i>总览</a>
-      <a class="nav" data-page="analytics"><i>📈</i>消费分析</a>
-      <a class="nav" data-page="orders"><i>📦</i>订单库</a>
-      <a class="nav" data-page="bills"><i>💳</i>账单库</a>
-      <a class="nav" data-page="matches"><i>🔗</i>匹配结果</a>
-      <a class="nav" data-page="discrepancies"><i>⚠️</i>差异清单</a>
-      <a class="nav" data-page="collect"><i>🛰</i>采集中心</a>
-      <a class="nav" data-page="import"><i>📥</i>导入数据</a>
+  <aside class="rail">
+    <div class="rail-head">
+      <span class="mark"></span>
+      <div><div class="brand">bill-hub</div><div class="brand-sub">订单 · 账单 · 对账</div></div>
+    </div>
+    <nav id="nav">
+      <button class="nav" data-page="overview" title="总览"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>总览</span></button>
+      <button class="nav" data-page="analytics" title="消费分析"><svg viewBox="0 0 24 24"><path d="M3 3v18h18v-2H5V3H3zm16 4h-2v10h2V7zm-4 3h-2v7h2v-7zm-4 2h-2v5h2v-5z"/></svg><span>消费分析</span></button>
+      <button class="nav" data-page="orders" title="订单库"><svg viewBox="0 0 24 24"><path d="M4 4h16v4H4V4zm0 6h16v10H4V10zm4 3h8v2H8v-2z"/></svg><span>订单库</span></button>
+      <button class="nav" data-page="bills" title="账单库"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3V5zm2 2v10h14V7H5zm2 2h6v2H7V9zm0 4h10v2H7v-2z"/></svg><span>账单库</span></button>
+      <button class="nav" data-page="matches" title="匹配结果"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1 1.4 1.4 1-1a3 3 0 0 1 4.2 4.2l-2 2a3 3 0 0 1-4.2 0L10 13zm4-2a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1-1.4-1.4-1 1a3 3 0 1 1-4.2-4.2l2-2a3 3 0 0 1 4.2 0L14 11z"/></svg><span>匹配结果</span></button>
+      <button class="nav" data-page="discrepancies" title="差异清单"><svg viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2zm0 5 7.5 12h-15L12 7zm-1 3v4h2v-4h-2zm0 5v2h2v-2h-2z"/></svg><span>差异清单</span></button>
+      <button class="nav" data-page="collect" title="采集中心"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 0 1 7.7 5.9A5 5 0 0 0 12 15a5 5 0 0 0-7.7-5.1A8 8 0 0 1 12 4zm0 16a8 8 0 0 1-6.2-3 3 3 0 0 1 4.9-1.6A5 5 0 0 0 12 16a5 5 0 0 0 1.3-.6 3 3 0 0 1 4.9 1.6A8 8 0 0 1 12 20z"/></svg><span>采集中心</span></button>
+      <button class="nav" data-page="import" title="导入数据"><svg viewBox="0 0 24 24"><path d="M12 3v10l3.5-3.5 1.4 1.4L12 16 7.1 10.9l1.4-1.4L12 13V3zM4 19h16v2H4v-2z"/></svg><span>导入数据</span></button>
     </nav>
-    <div class="side-foot">🔒 数据仅存本机 SQLite，不上传</div>
+    <div class="rail-foot">
+      <button class="theme-toggle" id="theme-toggle" title="切换主题">
+        <svg viewBox="0 0 24 24" class="ic-sun"><path d="M6.8 5.4 5.4 4 4 5.4 5.4 6.8 6.8 5.4zM4 11H1v2h3v-2zm8-9H10v3h2V2zm7.6 2.4L18.2 5.8 19.6 7.2 21 5.8l-1.4-1.4zM17.2 18.6l1.4 1.4 1.4-1.4-1.4-1.4-1.4 1.4zM20 11v2h3v-2h-3zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 8a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm-1 7h2v-3h-2v3zm-6.6-2.4L5.8 20.4 4.4 19 5.8 17.6l1.6 1.4z"/></svg>
+        <svg viewBox="0 0 24 24" class="ic-moon"><path d="M12.3 2a9 9 0 1 0 9.5 11.7 7.5 7.5 0 0 1-9.5-11.7z"/></svg>
+      </button>
+      <span class="rail-note">本地运行<br>数据不上传</span>
+    </div>
   </aside>
 
   <main class="main">
     <!-- 总览 -->
     <section id="page-overview" class="page active">
-      <div class="page-head"><h1>总览</h1><button class="ghost" onclick="refreshAll()">↻ 刷新</button></div>
-      <div class="cards" id="ov-cards"></div>
-      <div class="row">
-        <div class="panel half"><h3>各平台有效消费</h3><div id="ov-chart-platform" class="chart h240"></div></div>
-        <div class="panel half"><h3>匹配覆盖</h3><div id="ov-chart-match" class="chart h240"></div></div>
+      <header class="page-head"><div><h1>总览</h1><p class="sub">订单与账单的整体对账情况</p></div>
+        <button class="btn ghost" onclick="loadOverview()">刷新</button></header>
+      <div class="kpis" id="ov-kpis"></div>
+      <div class="grid c2">
+        <section class="card"><div class="card-head"><h2>月度消费</h2><span class="hint">有效消费 / 退款</span></div><div id="ov-trend" class="chart h260"></div></section>
+        <section class="card"><div class="card-head"><h2>平台构成</h2></div><div id="ov-platform" class="chart h260"></div></section>
       </div>
-      <div class="panel"><h3>月度消费趋势</h3><div id="ov-chart-trend" class="chart h260"></div></div>
+      <section class="card"><div class="card-head"><h2>匹配覆盖</h2><span class="hint">按置信度分级，未覆盖的在差异清单里手动关联</span></div><div id="ov-match" class="chart h220"></div></section>
     </section>
 
     <!-- 消费分析 -->
     <section id="page-analytics" class="page">
-      <div class="page-head"><h1>消费分析</h1></div>
-      <div class="panel summary-banner" id="an-summary"></div>
-      <div class="row">
-        <div class="panel half"><h3>月度趋势（消费 vs 退款）</h3><div id="an-trend" class="chart h280"></div></div>
-        <div class="panel half"><h3>品类分布</h3><div id="an-cats" class="chart h280"></div></div>
+      <header class="page-head"><div><h1>消费分析</h1><p class="sub">成交口径统计，已剔除退款与取消</p></div></header>
+      <section class="card insight" id="an-summary"></section>
+      <div class="grid c2">
+        <section class="card"><div class="card-head"><h2>月度趋势</h2></div><div id="an-trend" class="chart h280"></div></section>
+        <section class="card"><div class="card-head"><h2>品类占比</h2></div><div id="an-cats" class="chart h280"></div></section>
       </div>
-      <div class="row">
-        <div class="panel half"><h3>品类明细</h3><table class="tbl" id="an-cat-table"><thead><tr><th>品类</th><th>单数</th><th>金额</th><th>占比</th></tr></thead><tbody></tbody></table></div>
-        <div class="panel half"><h3>店铺 TOP 10</h3><table class="tbl" id="an-shop-table"><thead><tr><th>店铺</th><th>单数</th><th>金额</th></tr></thead><tbody></tbody></table></div>
+      <div class="grid c2">
+        <section class="card"><div class="card-head"><h2>品类明细</h2></div>
+          <table class="tbl"><thead><tr><th>品类</th><th class="r">单数</th><th class="r">金额</th><th class="r">占比</th></tr></thead><tbody id="an-cat-body"></tbody></table></section>
+        <section class="card"><div class="card-head"><h2>店铺 TOP 10</h2></div>
+          <table class="tbl"><thead><tr><th>店铺</th><th class="r">单数</th><th class="r">金额</th></tr></thead><tbody id="an-shop-body"></tbody></table></section>
       </div>
-      <div class="panel" id="an-biggest"></div>
     </section>
 
-    <!-- 订单 -->
+    <!-- 订单库 -->
     <section id="page-orders" class="page">
-      <div class="page-head"><h1>订单库</h1><span class="stat" id="orders-stat"></span></div>
-      <div class="toolbar">
+      <header class="page-head"><div><h1>订单库</h1><p class="sub" id="orders-stat"></p></div>
+        <button class="btn ghost" onclick="exportCsv('orders')">导出 CSV</button></header>
+      <div class="filters">
+        <div class="seg" id="order-status-seg">
+          <button class="on" data-v="done">成交</button><button data-v="refunded">退款</button>
+          <button data-v="cancelled">取消</button><button data-v="pending">进行中</button><button data-v="">全部</button>
+        </div>
         <select id="order-platform"><option value="">全部平台</option></select>
-        <select id="order-status-class">
-          <option value="done">✅ 成交订单</option>
-          <option value="refunded">↩️ 退款订单</option>
-          <option value="cancelled">🚫 取消</option>
-          <option value="pending">⏳ 进行中</option>
-          <option value="">全部</option>
-        </select>
-        <select id="order-category"></select>
-        <input id="order-keyword" placeholder="搜商品 / 店铺 / 订单号">
-        <input type="month" id="order-month" title="按月筛选">
-        <button class="ghost" onclick="loadOrders()">查询</button>
+        <select id="order-category"><option value="">全部品类</option></select>
+        <input id="order-keyword" placeholder="商品 / 店铺 / 订单号">
+        <label class="date-range"><input type="date" id="order-from"><span>至</span><input type="date" id="order-to"></label>
+        <button class="btn" onclick="loadOrders()">查询</button>
       </div>
-      <table class="tbl" id="orders-table"><thead><tr>
-        <th>平台</th><th>时间</th><th>商品</th><th>店铺</th><th>品类</th><th class="r">实付</th><th class="r">退款</th><th>状态</th>
-      </tr></thead><tbody></tbody></table>
+      <section class="card tight"><table class="tbl" id="orders-table"><thead><tr>
+        <th>平台</th><th>支付时间</th><th>商品</th><th>店铺</th><th>品类</th><th class="r">实付</th><th class="r">退款</th><th>状态</th>
+      </tr></thead><tbody></tbody></table></section>
     </section>
 
-    <!-- 账单 -->
+    <!-- 账单库 -->
     <section id="page-bills" class="page">
-      <div class="page-head"><h1>账单库</h1><span class="stat" id="bills-stat"></span></div>
-      <div class="toolbar">
-        <select id="bill-source">
-          <option value="">全部来源</option>
-          <option value="wechat">微信</option><option value="alipay">支付宝</option>
-          <option value="bank">银行卡</option><option value="unionpay">云闪付</option>
-          <option value="dcep">数字人民币</option>
-        </select>
-        <select id="bill-direction">
-          <option value="">全部</option><option value="expense">支出</option><option value="income">收入</option>
-        </select>
-        <input id="bill-keyword" placeholder="搜商户 / 摘要 / 单号">
-        <button class="ghost" onclick="loadBills()">查询</button>
+      <header class="page-head"><div><h1>账单库</h1><p class="sub" id="bills-stat"></p></div>
+        <button class="btn ghost" onclick="exportCsv('bills')">导出 CSV</button></header>
+      <div class="filters">
+        <select id="bill-source"><option value="">全部来源</option><option value="wechat">微信</option>
+          <option value="alipay">支付宝</option><option value="bank">银行卡</option>
+          <option value="unionpay">云闪付</option><option value="dcep">数字人民币</option></select>
+        <select id="bill-direction"><option value="">全部</option><option value="expense">支出</option><option value="income">收入</option></select>
+        <input id="bill-keyword" placeholder="商户 / 摘要 / 单号">
+        <label class="date-range"><input type="date" id="bill-from"><span>至</span><input type="date" id="bill-to"></label>
+        <button class="btn" onclick="loadBills()">查询</button>
       </div>
-      <table class="tbl" id="bills-table"><thead><tr>
-        <th>来源</th><th>时间</th><th>方向</th><th class="r">金额</th><th>对方/商户</th><th>摘要</th><th>交易单号</th>
-      </tr></thead><tbody></tbody></table>
+      <section class="card tight"><table class="tbl" id="bills-table"><thead><tr>
+        <th>来源</th><th>时间</th><th>方向</th><th class="r">金额</th><th>对方 / 商户</th><th>摘要</th><th>交易单号</th>
+      </tr></thead><tbody></tbody></table></section>
     </section>
 
-    <!-- 匹配 -->
+    <!-- 匹配结果 -->
     <section id="page-matches" class="page">
-      <div class="page-head"><h1>匹配结果</h1>
-        <button class="primary" onclick="runMatch()">▶ 重新跑匹配</button></div>
-      <div class="run-result" id="match-run-result"></div>
-      <div class="toolbar">
-        <select id="match-level">
-          <option value="">全部</option><option value="L1">L1 精确</option>
-          <option value="L2">L2 时间窗</option><option value="L3">待复核</option>
-          <option value="refund">退款</option>
-        </select>
-      </div>
-      <table class="tbl" id="matches-table"><thead><tr>
-        <th>级别</th><th>置信度</th><th>平台</th><th>订单号</th><th>商品</th><th class="r">订单金额</th><th>来源</th><th>账单时间</th><th class="r">账单金额</th><th>说明</th><th>操作</th>
-      </tr></thead><tbody></tbody></table>
-    </section>
-
-    <!-- 差异 -->
-    <section id="page-discrepancies" class="page">
-      <div class="page-head"><h1>差异清单</h1></div>
-      <div class="panel"><h3>订单有、账单没找到</h3>
-        <table class="tbl" id="unmatched-orders-table"><thead><tr>
-          <th>平台</th><th>订单号</th><th>商品</th><th class="r">实付</th><th class="r">退款</th><th>时间</th>
-        </tr></thead><tbody></tbody></table></div>
-      <div class="panel"><h3>账单有、订单没找到（可疑扣款重点看这里）</h3>
-        <table class="tbl" id="unmatched-bills-table"><thead><tr>
-          <th>来源</th><th>时间</th><th class="r">金额</th><th>对方/商户</th><th>摘要</th>
-        </tr></thead><tbody></tbody></table></div>
-    </section>
-
-    <!-- 采集 -->
-    <section id="page-collect" class="page">
-      <div class="page-head"><h1>采集中心</h1></div>
-      <div class="panel hint-panel">
-        点击「开始采集」即可，<b>全程无弹窗</b>：需要登录时二维码直接显示在页面里，用手机 App 扫码即可；
-        登录一次后，以后采集全程后台静默完成。（拼多多为短信验证码登录，首次会弹出小窗口）
-      </div>
-      <div class="cards" id="collect-cards"></div>
-      <div class="panel" id="collect-detail" style="display:none">
-        <div class="row">
-          <div id="qr-box" style="text-align:center;min-width:220px">
-            <h3 id="qr-title">扫码登录</h3>
-            <div id="qr-img-wrap"><div class="qr-placeholder">二维码将显示在这里</div></div>
-          </div>
-          <div style="flex:1">
-            <h3>实时日志 <span id="collect-log-title"></span></h3>
-            <pre id="collect-log"></pre>
-            <button class="ghost" onclick="collectStop(currentPlatform)">⏹ 停止任务</button>
-          </div>
+      <header class="page-head"><div><h1>匹配结果</h1><p class="sub" id="match-run-result"></p></div>
+        <div class="head-actions">
+          <button class="btn ghost" onclick="exportCsv('matches')">导出 CSV</button>
+          <button class="btn primary" onclick="runMatch()">重新匹配</button>
+        </div></header>
+      <div class="filters">
+        <div class="seg" id="match-level-seg">
+          <button class="on" data-v="">全部</button><button data-v="L1">L1 精确</button>
+          <button data-v="L2">L2 时间窗</button><button data-v="L3">待复核</button>
+          <button data-v="refund">退款</button><button data-v="manual">人工</button>
         </div>
       </div>
+      <section class="card tight"><table class="tbl" id="matches-table"><thead><tr>
+        <th>级别</th><th class="r">置信度</th><th>订单</th><th>商品</th><th class="r">订单金额</th>
+        <th>账单</th><th>时间</th><th class="r">账单金额</th><th>说明</th><th></th>
+      </tr></thead><tbody></tbody></table></section>
+    </section>
+
+    <!-- 差异清单 -->
+    <section id="page-discrepancies" class="page">
+      <header class="page-head"><div><h1>差异清单</h1><p class="sub">自动匹配未覆盖的，可手动关联</p></div>
+        <div class="head-actions">
+          <button class="btn ghost" onclick="exportCsv('unmatched_orders')">导出订单侧</button>
+          <button class="btn ghost" onclick="exportCsv('unmatched_bills')">导出账单侧</button>
+        </div></header>
+      <div class="seg wide" id="disc-seg"><button class="on" data-v="orders">订单无账单</button><button data-v="bills">账单无订单</button></div>
+      <section class="card tight" id="disc-orders-wrap"><table class="tbl" id="disc-orders-table"><thead><tr>
+        <th>平台</th><th>订单号</th><th>商品</th><th class="r">实付</th><th>时间</th><th></th>
+      </tr></thead><tbody></tbody></table></section>
+      <section class="card tight" id="disc-bills-wrap" style="display:none"><table class="tbl" id="disc-bills-table"><thead><tr>
+        <th>来源</th><th>时间</th><th class="r">金额</th><th>商户</th><th>摘要</th><th></th>
+      </tr></thead><tbody></tbody></table></section>
+    </section>
+
+    <!-- 采集中心 -->
+    <section id="page-collect" class="page">
+      <header class="page-head"><div><h1>采集中心</h1><p class="sub">后台无头采集，登录二维码内嵌页面，登录一次长期免扫</p></div></header>
+      <div class="kpis" id="collect-cards"></div>
+      <section class="card" id="collect-detail" style="display:none">
+        <div class="collect-grid">
+          <div class="qr-pane">
+            <div class="card-head"><h2 id="qr-title">扫码登录</h2></div>
+            <div id="qr-img-wrap"><div class="qr-placeholder">等待二维码…</div></div>
+          </div>
+          <div class="log-pane">
+            <div class="card-head"><h2>运行日志</h2><span class="hint" id="collect-log-title"></span></div>
+            <pre id="collect-log"></pre>
+            <button class="btn ghost" onclick="collectStop(currentPlatform)">停止任务</button>
+          </div>
+        </div>
+      </section>
     </section>
 
     <!-- 导入 -->
     <section id="page-import" class="page">
-      <div class="page-head"><h1>导入数据</h1></div>
-      <div class="row">
-        <div class="panel half">
-          <h3>📦 订单文件（CSV / XLSX / JSON）</h3>
+      <header class="page-head"><div><h1>导入数据</h1><p class="sub">订单表格与各渠道账单文件</p></div></header>
+      <div class="grid c2">
+        <section class="card">
+          <div class="card-head"><h2>订单文件</h2><span class="hint">CSV / XLSX / JSON</span></div>
+          <label class="drop" id="drop-orders">
+            <input type="file" id="orders-files" multiple accept=".csv,.xlsx,.xls,.json" hidden>
+            <span class="drop-ico">＋</span><span class="drop-txt">拖入文件或点击选择</span>
+          </label>
           <p class="hint">支持各平台开源脚本导出格式，自动识别平台与表头。</p>
-          <input type="file" id="orders-files" multiple accept=".csv,.xlsx,.xls,.json">
-          <button class="primary" onclick="uploadFiles('orders')">上传订单</button>
-        </div>
-        <div class="panel half">
-          <h3>💳 账单文件（微信 / 支付宝 / 银行 / 云闪付 / 数币 / PDF）</h3>
-          <p class="hint">微信：钱包→账单→下载账单（个人对账）；支付宝：开具交易流水证明；
-          云闪付：账单导出 Excel；数字人民币：流水打印；银行：手机银行导出。</p>
-          <input id="bank-account" placeholder="银行账户尾号（可选）">
-          <input type="file" id="bills-files" multiple accept=".csv,.xlsx,.xls,.pdf">
-          <button class="primary" onclick="uploadFiles('bills')">上传账单</button>
-        </div>
+          <button class="btn primary" onclick="uploadFiles('orders')">上传订单</button>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>账单文件</h2><span class="hint">CSV / XLSX / PDF</span></div>
+          <label class="drop" id="drop-bills">
+            <input type="file" id="bills-files" multiple accept=".csv,.xlsx,.xls,.pdf" hidden>
+            <span class="drop-ico">＋</span><span class="drop-txt">拖入文件或点击选择</span>
+          </label>
+          <p class="hint">微信 / 支付宝对账 CSV、银行流水、云闪付与数字人民币 Excel。</p>
+          <input id="bank-account" placeholder="银行账户尾号（可选）" class="mb8">
+          <button class="btn primary" onclick="uploadFiles('bills')">上传账单</button>
+        </section>
       </div>
-      <div class="panel"><h3>导入历史</h3><table class="tbl" id="imports-table"><thead><tr>
-        <th>时间</th><th>文件</th><th>类型</th><th>来源</th><th>解析</th><th>新增</th><th>重复</th>
-      </tr></thead><tbody></tbody></table></div>
+      <section class="card tight"><div class="card-head pad"><h2>导入历史</h2></div>
+        <table class="tbl"><thead><tr><th>时间</th><th>文件</th><th>类型</th><th>来源</th><th class="r">解析</th><th class="r">新增</th><th class="r">重复</th></tr></thead>
+        <tbody id="imports-body"></tbody></table></section>
     </section>
   </main>
 </div>
+
+<div class="modal-mask" id="modal" style="display:none">
+  <div class="modal">
+    <header><h2 id="modal-title">手动关联</h2><button class="btn ghost sm" onclick="closeModal()">关闭</button></header>
+    <p class="hint" id="modal-sub"></p>
+    <div class="modal-list" id="modal-list"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
 <script src="app.js"></script>
 </body>
 </html>
