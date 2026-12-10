@@ -1,0 +1,48 @@
+name: Bug 报告
+description: 采集、解析、匹配或界面出问题
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请勿粘贴真实订单号、手机号、卡号、完整收货地址等个人信息。
+  - type: dropdown
+    id: module
+    attributes:
+      label: 出问题的模块
+      options:
+        - 采集中心（某平台抓不到 / 登录失败 / 抓到 0 条）
+        - 账单导入（解析失败 / 数据不对）
+        - 匹配结果（该匹配的没匹配上 / 匹配错）
+        - 界面 / 显示
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: 涉及平台或账单来源
+      placeholder: 如 拼多多 / 微信 / 招商银行
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: 1. 打开… 2. 点击… 3. 出现…
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果 vs 实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: 环境
+      placeholder: 操作系统 / Python 版本 / 浏览器 / 项目版本（git log -1）
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图（已脱敏）
+      description: 采集类问题请在「采集中心」复制运行日志；解析问题可提供脱敏后的表头行
