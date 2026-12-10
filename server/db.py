@@ -2,10 +2,13 @@
 """bill-hub 数据库层：统一订单、账单流水、匹配结果三张主表。"""
 import sqlite3
 import json
+import os
 import threading
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "billhub.db"
+DB_PATH = Path(os.environ.get(
+    "BILLHUB_DB",
+    str(Path(__file__).resolve().parent.parent / "data" / "billhub.db")))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 _local = threading.local()

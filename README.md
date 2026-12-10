@@ -1,10 +1,32 @@
 # bill-hub · 多平台订单 × 账单 本地对账分析平台
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/Storage-SQLite-003B57?logo=sqlite&logoColor=white)
+![Local-first](https://img.shields.io/badge/Privacy-local--first-success)
+
 把 **拼多多、淘宝、天猫、京东、美团、抖音** 的订单明细，与 **银行卡、微信、支付宝、
 云闪付、数字人民币** 账单合并核对、去重、自动分类，本机运行、数据不出电脑。
 
 > 🔒 纯本地优先：订单与账单全部存本机 SQLite，不注册、不上传、无外部服务依赖。
 > 采集采用无头浏览器 + 页面内嵌扫码，登录一次后全程静默。
+
+## 界面预览
+
+| 总览 | 消费分析 |
+|---|---|
+| ![overview](docs/screenshots/overview.png) | ![analytics](docs/screenshots/analytics.png) |
+
+| 订单库 | 匹配结果 |
+|---|---|
+| ![orders](docs/screenshots/orders.png) | ![matches](docs/screenshots/matches.png) |
+
+| 差异清单（支持手动关联） | 暗色主题 |
+|---|---|
+| ![discrepancies](docs/screenshots/discrepancies.png) | ![dark](docs/screenshots/overview-dark.png) |
+
+> 以上截图均来自 `sample_data/` 的合成演示数据，不含任何真实个人信息。
 
 ## 功能
 
@@ -47,8 +69,22 @@ cd bill-hub
 
 依赖：Python 3.10+。首次采集会自动下载对应平台的浏览器内核（Playwright Chromium）。
 
-试玩示例数据：`sample_data/` 里的 `*_sample.csv` 在「导入数据」页上传，
-再到「匹配结果」页点「▶ 重新跑匹配」即可看到完整流程。
+### 试用演示数据（合成，无个人信息）
+
+```bash
+python3 sample_data/gen_demo.py        # 生成 6 个月、6 平台约 275 单演示数据
+# 起一个独立演示库（不污染你的正式数据）
+BILLHUB_DB=/tmp/demo.db ./run.sh       # 或 uvicorn server.main:app --port 8300
+# 打开后在「导入数据」页上传 sample_data/demo_orders.json、demo_wechat.csv、demo_bank.csv
+# 再到「匹配结果」页点「重新匹配」
+```
+
+也提供了最小示例：`sample_data/*_sample.csv`（订单/微信/银行卡各一份）。
+
+### 数据目录
+
+- 数据库：`data/billhub.db`（可用 `BILLHUB_DB` 环境变量指定其他位置，便于多账本隔离）
+- 登录态：`data/auth/<platform>.json`（仅本机，已 gitignore）
 
 ## 使用流程
 
@@ -101,6 +137,21 @@ sample_data/          合成示例数据
 - `data/` 目录（含数据库与登录凭证）已在 `.gitignore` 中排除，**永远不会进仓库**
 - 所有采集仅在本机浏览器内完成，不向任何第三方上传数据
 - 请勿将个人账单数据提交或分享给他人
+
+## 路线图
+
+- [ ] 二级对账：银行「财付通/支付宝充值」↔ 零钱消费周期穿透
+- [ ] 品类规则可视化编辑（关键词→品类）
+- [ ] 采集任务历史与定时自动采集
+- [ ] 扫描件 PDF OCR 账单识别
+- [ ] Docker 一键部署、pytest + GitHub Actions CI
+- [ ] 英文 README / 国际化
+
+## 贡献
+
+欢迎提 Issue 与 PR。新增账单格式解析器请放在 `server/parsers/` 并注册到 `parse_bill`；
+新增平台采集器请实现 `server/collector/base.py` 的 `urls / is_logged_in / collect` 三个方法。
+提交前请确认 `data/` 未被纳入版本控制。
 
 ## License
 
