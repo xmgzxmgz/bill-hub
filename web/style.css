@@ -213,3 +213,52 @@ pre#collect-log { background: var(--surface-2); border: 1px solid var(--border);
   .brand, .brand-sub, .rail-note, .nav span { display: none; }
   .nav { justify-content: center; }
 }
+
+/* ---------- 动效系统 ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop { from { opacity: 0; transform: scale(.965) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+html.theme-anim, html.theme-anim *, html.theme-anim *::before {
+  transition: background-color .25s ease, color .25s ease, border-color .25s ease,
+              fill .25s ease, box-shadow .25s ease !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page.active > * { animation: rise .36s cubic-bezier(.22, 1, .36, 1) both; }
+  .page.active > *:nth-child(2) { animation-delay: .05s; }
+  .page.active > *:nth-child(3) { animation-delay: .10s; }
+  .page.active > *:nth-child(4) { animation-delay: .14s; }
+  .page.active > *:nth-child(5) { animation-delay: .18s; }
+  .kpi { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+  .kpi:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(16, 24, 40, .08); border-color: var(--border-strong); }
+  .tbl tbody tr { animation: fadein .28s ease both; }
+  .tbl tbody tr:nth-child(2) { animation-delay: .03s; } .tbl tbody tr:nth-child(3) { animation-delay: .06s; }
+  .tbl tbody tr:nth-child(4) { animation-delay: .09s; } .tbl tbody tr:nth-child(5) { animation-delay: .12s; }
+  .tbl tbody tr:nth-child(n+6) { animation-delay: .15s; }
+  .modal { animation: pop .24s cubic-bezier(.22, 1, .36, 1) both; }
+  .nav { transition: background .16s ease, color .16s ease, transform .16s ease; }
+  .nav:active { transform: scale(.98); }
+  .btn { transition: background .15s ease, color .15s ease, border-color .15s ease, transform .1s ease, box-shadow .15s ease; }
+  .btn:active { transform: scale(.97); }
+  .btn.primary:hover { box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .mrow { transition: border-color .15s, background .15s, transform .15s; }
+  .mrow:active { transform: scale(.995); }
+  #qr-img-wrap img { animation: pop .3s both; }
+  .live { animation: ring 1.8s infinite; }
+  .seg button { transition: color .15s, background .15s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+/* 骨架屏 */
+.skeleton { height: 12px; border-radius: 4px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 37%, var(--surface-2) 63%); background-size: 400% 100%; animation: shimmer 1.3s infinite linear; }
+.skeleton-row td { padding: 12px 16px; }
+.kpi.k-loading .k-value { color: transparent; }
+
+/* 主题切换按钮高亮 */
+.theme-toggle:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }

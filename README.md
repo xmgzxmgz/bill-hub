@@ -60,6 +60,18 @@ flowchart LR
 
 ## 快速开始
 
+### 方式一：下载即用（推荐）
+
+1. 到 [Releases](https://github.com/xmgzxmgz/bill-hub/releases) 下载 `bill-hub.zip` 并解压
+2. 双击启动脚本，浏览器自动打开，无需命令行：
+   - macOS / Linux：`start-demo.command`（演示数据，随便点）或 `start.command`（正式使用）
+   - Windows：`start-demo.bat` 或 `start.bat`
+3. 首次启动会自动创建运行环境并安装依赖（约 1-3 分钟，需要 Python 3.10+）
+
+演示模式使用独立数据库 `data/demo.db` 并自动灌入合成数据，不会影响你的正式账本。
+
+### 方式二：命令行
+
 ```bash
 git clone https://github.com/xmgzxmgz/bill-hub.git
 cd bill-hub
@@ -67,7 +79,8 @@ cd bill-hub
 # 打开 http://127.0.0.1:8300
 ```
 
-依赖：Python 3.10+。首次采集会自动下载对应平台的浏览器内核（Playwright Chromium）。
+依赖：Python 3.10+。首次采集会自动下载 Playwright Chromium 内核。
+前端图表库已内置（`web/vendor/echarts.min.js`），**离线可用**，不依赖 CDN。
 
 ### 试用演示数据（合成，无个人信息）
 

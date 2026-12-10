@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """bill-hub 本地对账平台服务入口。运行: uvicorn server.main:app --port 8300"""
 import json
+import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List
 
@@ -14,13 +16,36 @@ from .parsers.orders import import_orders
 from .match.engine import run_matching
 from .classify import classify_status
 
-app = FastAPI(title="bill-hub 多平台订单账单对账平台")
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
-@app.on_event("startup")
-def _startup():
+@asynccontextmanager
+async def lifespan(_app):
     init_db()
+    if os.environ.get("BILLHUB_DEMO") == "1":
+        _seed_demo()
+    yield
+
+
+app = FastAPI(title="bill-hub 多平台订单账单对账平台", lifespan=lifespan)
+
+
+def _seed_demo():
+    """演示模式：空库时自动导入合成演示数据并跑一次匹配。"""
+    conn = get_conn()
+    if conn.execute("SELECT COUNT(*) c FROM orders").fetchone()["c"]:
+        return
+    data_dir = Path(__file__).resolve().parent.parent / "sample_data"
+    try:
+        orders = import_orders("demo_orders.json", (data_dir / "demo_orders.json").read_bytes())
+        insert_rows("orders", orders)
+        for name in ("demo_wechat.csv", "demo_bank.csv"):
+            source, rows = parse_bill(name, (data_dir / name).read_bytes())
+            insert_rows("bills", rows)
+        run_matching()
+        print(f"[demo] 已导入 {len(orders)} 条演示订单并完成匹配")
+    except Exception as e:
+        print(f"[demo] 演示数据导入失败: {e}")
 
 
 # ---------------- 导入 ----------------

@@ -26,7 +26,9 @@ function applyTheme(t, reload = false) {
   }
 }
 $("#theme-toggle").onclick = () => {
+  document.documentElement.classList.add("theme-anim");
   applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
+  setTimeout(() => document.documentElement.classList.remove("theme-anim"), 320);
 };
 
 /* ---------- 路由 ---------- */
@@ -54,6 +56,32 @@ function toast(msg) {
   t.classList.add("show");
   clearTimeout(t._tm);
   t._tm = setTimeout(() => t.classList.remove("show"), 2400);
+}
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* 数字滚动 */
+function countUp(el, target, prefix = "", digits = 2, suffix = "") {
+  const render = (v) => prefix + Number(v).toLocaleString("zh-CN",
+    { minimumFractionDigits: digits, maximumFractionDigits: digits }) + suffix;
+  if (!el) return;
+  if (reduceMotion()) { el.textContent = render(target); return; }
+  const dur = 620, t0 = performance.now(), from = 0;
+  (function tick(now) {
+    const p = Math.min(1, (now - t0) / dur);
+    const v = from + (target - from) * (1 - Math.pow(1 - p, 3));
+    el.textContent = render(v);
+    if (p < 1) requestAnimationFrame(tick);
+  })(t0);
+}
+/* 骨架行 */
+function skeleton(cols, rows = 5) {
+  return Array.from({ length: rows }, () =>
+    `<tr class="skeleton-row">${Array.from({ length: cols }, () => `<td><div class="skeleton"></div></td>`).join("")}</tr>`).join("");
+}
+function showSkeleton(tableSel, cols) {
+  let tb = document.querySelector(tableSel + " tbody");
+  if (!tb) tb = document.querySelector(tableSel);
+  if (tb && tb.tagName === "TBODY") tb.innerHTML = skeleton(cols);
 }
 function exportCsv(kind) { window.open(`/api/export/${kind}`, "_blank"); }
 
@@ -91,17 +119,21 @@ async function loadOverview() {
     ? (matched / (s.done_count + s.refunded_count) * 100).toFixed(0) : 0;
   $("#ov-kpis").innerHTML = `
     <div class="kpi ok"><div class="k-label"><span class="dot"></span>有效消费</div>
-      <div class="k-value">¥${fmt(s.order_total_amount)}</div>
+      <div class="k-value" id="k-consume">¥0.00</div>
       <div class="k-meta">${int(s.done_count)} 笔成交订单</div></div>
     <div class="kpi warn"><div class="k-label"><span class="dot"></span>退款</div>
-      <div class="k-value">¥${fmt(s.refunded_amount)}</div>
+      <div class="k-value" id="k-refund">¥0.00</div>
       <div class="k-meta">${int(s.refunded_count)} 笔 · 取消 ${int(s.cancelled_count)} 笔</div></div>
     <div class="kpi"><div class="k-label"><span class="dot"></span>账单支出</div>
-      <div class="k-value">¥${fmt(s.bill_expense_total)}</div>
+      <div class="k-value" id="k-bills">¥0.00</div>
       <div class="k-meta">${int(s.bills_total)} 笔流水</div></div>
     <div class="kpi"><div class="k-label"><span class="dot"></span>匹配覆盖</div>
-      <div class="k-value">${coverage}%</div>
+      <div class="k-value" id="k-cover">0%</div>
       <div class="k-meta">已匹配 ${int(matched)} 笔 · 退款匹配 ${int(s.match_stats.refund || 0)}</div></div>`;
+  countUp($("#k-consume"), s.order_total_amount, "¥");
+  countUp($("#k-refund"), s.refunded_amount, "¥");
+  countUp($("#k-bills"), s.bill_expense_total, "¥");
+  countUp($("#k-cover"), Number(coverage), "", 0, "%");
 
   if (a) { renderTrend("ov-trend", a.trend); }
   chart("ov-platform", {
@@ -171,6 +203,7 @@ bindSeg("#order-status-seg", loadOrders);
 async function loadOrders() {
   if (!document.querySelector("#page-orders").classList.contains("active")
       && !document.querySelector("#page-orders").dataset.loaded) return;
+  showSkeleton('#orders-table', 8);
   const ps = $("#order-platform");
   if (ps.options.length <= 1) ps.innerHTML = '<option value="">全部平台</option>' +
     PLATFORMS.map(p => `<option value="${p}">${p}</option>`).join("");
@@ -203,6 +236,7 @@ async function loadOrders() {
 
 /* ---------- 账单 ---------- */
 async function loadBills() {
+  showSkeleton('#bills-table', 7);
   const q = new URLSearchParams({ source: $("#bill-source").value, direction: $("#bill-direction").value,
     keyword: $("#bill-keyword").value, date_from: $("#bill-from").value, date_to: $("#bill-to").value });
   const rows = await api(`/api/bills?${q}`);
@@ -230,6 +264,7 @@ async function runMatch() {
   loadMatches();
 }
 async function loadMatches() {
+  showSkeleton('#matches-table', 10);
   const level = segVal("#match-level-seg");
   const rows = await api(`/api/matches?level=${level}`);
   $("#matches-table tbody").innerHTML = rows.length ? rows.map(m => `
@@ -259,6 +294,8 @@ bindSeg("#disc-seg", (v) => {
   $("#disc-bills-wrap").style.display = v === "bills" ? "" : "none";
 });
 async function loadDisc() {
+  showSkeleton('#disc-orders-table', 6);
+  showSkeleton('#disc-bills-table', 6);
   const d = await api("/api/discrepancies");
   discState = d;
   $("#disc-orders-table tbody").innerHTML = d.unmatched_orders.length ? d.unmatched_orders.map(o => `
@@ -396,6 +433,7 @@ async function uploadFiles(kind) {
   loadImports();
 }
 async function loadImports() {
+  showSkeleton('#imports-body', 7);
   const rows = await api("/api/imports");
   $("#imports-body").innerHTML = rows.length ? rows.map(i => `
     <tr><td>${esc(i.imported_at)}</td><td>${esc(i.filename)}</td>
