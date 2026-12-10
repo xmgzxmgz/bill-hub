@@ -70,6 +70,9 @@ flowchart LR
 
 演示模式使用独立数据库 `data/demo.db` 并自动灌入合成数据，不会影响你的正式账本。
 
+> macOS 若提示「无法打开，因为无法验证开发者」：右键脚本 → 打开；或终端执行
+> `chmod +x start*.command` 后重试。
+
 ### 方式二：命令行
 
 ```bash
